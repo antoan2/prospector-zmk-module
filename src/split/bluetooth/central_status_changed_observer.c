@@ -178,18 +178,16 @@ static void split_central_disconnected(struct bt_conn *conn, uint8_t reason) {
         return;
     }
 
+    // Release first: the widget reads the slot table, not the event.
+    err = release_psptr_peripheral_slot(idx);
+    if (err < 0) {
+        return;
+    }
+
     raise_zmk_split_central_status_changed((struct zmk_split_central_status_changed){
         .slot = idx,
         .connected = false,
     });
-
-    // k_msleep(100);
-
-    err = release_psptr_peripheral_slot_for_conn(conn);
-
-    if (err < 0) {
-        return;
-    }
 }
 
 bool psptr_peripheral_slot_connected(int index) {

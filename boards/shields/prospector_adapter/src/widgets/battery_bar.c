@@ -53,28 +53,32 @@ static void set_battery_bar_value(lv_obj_t *widget, struct battery_update_state 
     }
 }
 
+// Show slot `slot` as linked or not. No fade: a fading object has an opacity
+// between 0 and 255, which LVGL renders through a layer buffer taken from its
+// heap (several kB). When that heap runs out, lv_mem_buf_get() spins forever
+// in LV_ASSERT_HANDLER and the display thread never returns. Opacity 0 or 255
+// needs no layer and no allocation.
+static void show_link(lv_obj_t *widget, int slot, bool connected) {
+    lv_obj_t *info_container = lv_obj_get_child(widget, slot);
+    lv_opa_t on = connected ? LV_OPA_COVER : LV_OPA_TRANSP;
+    lv_opa_t off = connected ? LV_OPA_TRANSP : LV_OPA_COVER;
+
+    lv_obj_set_style_opa(lv_obj_get_child(info_container, 0), on, 0);  // bar
+    lv_obj_set_style_opa(lv_obj_get_child(info_container, 1), on, 0);  // num
+    lv_obj_set_style_opa(lv_obj_get_child(info_container, 2), off, 0); // nc_bar
+    lv_obj_set_style_opa(lv_obj_get_child(info_container, 3), off, 0); // nc_num
+}
+
+// The listener keeps only the last event, so two events raised before the
+// display thread runs would lose one. Ignore the event content and redraw
+// every slot from the observer's slot table (a plain memory read).
 static void set_battery_bar_connected(lv_obj_t *widget, struct connection_update_state state) {
-    if (initialized && state.source < ZMK_SPLIT_BLE_PERIPHERAL_COUNT) {
-        lv_obj_t *info_container = lv_obj_get_child(widget, state.source);
-        lv_obj_t *bar = lv_obj_get_child(info_container, 0);
-        lv_obj_t *num = lv_obj_get_child(info_container, 1);
-        lv_obj_t *nc_bar = lv_obj_get_child(info_container, 2);
-        lv_obj_t *nc_num = lv_obj_get_child(info_container, 3);
-
-        LOG_DBG("Peripheral %d %s", state.source,
-                state.connected ? "connected" : "disconnected");
-
-        if (state.connected) {
-            lv_obj_fade_out(nc_bar, 150, 0);
-            lv_obj_fade_out(nc_num, 150, 0);
-            lv_obj_fade_in(bar, 150, 250);
-            lv_obj_fade_in(num, 150, 250);
-        } else {
-            lv_obj_fade_out(bar, 150, 0);
-            lv_obj_fade_out(num, 150, 0);
-            lv_obj_fade_in(nc_bar, 150, 250);
-            lv_obj_fade_in(nc_num, 150, 250);
-        }
+    ARG_UNUSED(state);
+    if (!initialized) {
+        return;
+    }
+    for (int i = 0; i < ZMK_SPLIT_BLE_PERIPHERAL_COUNT; i++) {
+        show_link(widget, i, psptr_peripheral_slot_connected(i));
     }
 }
 
@@ -204,11 +208,7 @@ int zmk_widget_battery_bar_init(struct zmk_widget_battery_bar *widget, lv_obj_t 
 
         // Events raised before the display started were dropped: start from
         // the current link state, not from "disconnected".
-        if (psptr_peripheral_slot_connected(i)) {
-            lv_obj_set_style_opa(nc_bar, 0, 0);
-            lv_obj_set_style_opa(nc_num, 0, 0);
-            lv_obj_set_style_opa(num, 255, 0);
-        }
+        show_link(widget->obj, i, psptr_peripheral_slot_connected(i));
     }
 
     sys_slist_append(&widgets, &widget->node);
