@@ -131,13 +131,16 @@ ZMK_SUBSCRIPTION(widget_battery_bar_connection, zmk_split_central_status_changed
 int zmk_widget_battery_bar_init(struct zmk_widget_battery_bar *widget, lv_obj_t *parent) {
     widget->obj = lv_obj_create(parent);
     lv_obj_set_width(widget->obj, lv_pct(100));
-    lv_obj_set_flex_flow(widget->obj, LV_FLEX_FLOW_ROW);
+    // Two columns (left / right). Peripherals 0-1 (halves) fill the top row,
+    // number above bar; 2-3 (pedals) fill the bottom row, bar above number.
+    lv_obj_set_flex_flow(widget->obj, LV_FLEX_FLOW_ROW_WRAP);
     lv_obj_set_flex_align(widget->obj,
                           LV_FLEX_ALIGN_SPACE_EVENLY, // Main axis (horizontal)
                           LV_FLEX_ALIGN_CENTER,       // Cross axis (vertical)
                           LV_FLEX_ALIGN_CENTER        // Track alignment
     );
     lv_obj_set_style_pad_column(widget->obj, 12, LV_PART_MAIN);
+    lv_obj_set_style_pad_row(widget->obj, 6, LV_PART_MAIN);
     // lv_obj_set_style_pad_all(widget->obj, 8, LV_PART_MAIN);
     lv_obj_set_style_pad_bottom(widget->obj, 12, LV_PART_MAIN);
     // lv_obj_set_style_pad_top(widget->obj, 30, LV_PART_MAIN);
@@ -147,13 +150,16 @@ int zmk_widget_battery_bar_init(struct zmk_widget_battery_bar *widget, lv_obj_t 
 
     for (int i = 0; i < ZMK_SPLIT_BLE_PERIPHERAL_COUNT; i++) {
         lv_obj_t *info_container = lv_obj_create(widget->obj);
-        lv_obj_center(info_container);
-        lv_obj_set_height(info_container, lv_pct(100));
+        bool bottom_row = i >= ZMK_SPLIT_BLE_PERIPHERAL_COUNT / 2;
+        lv_align_t bar_align = bottom_row ? LV_ALIGN_TOP_MID : LV_ALIGN_BOTTOM_MID;
+        lv_align_t num_align = bottom_row ? LV_ALIGN_BOTTOM_MID : LV_ALIGN_TOP_MID;
+
+        lv_obj_set_size(info_container, lv_pct(40), 34);
         lv_obj_set_flex_grow(info_container, 1);
 
         lv_obj_t *bar = lv_bar_create(info_container);
         lv_obj_set_size(bar, lv_pct(100), 4);
-        lv_obj_align(bar, LV_ALIGN_BOTTOM_MID, 0, 0);
+        lv_obj_align(bar, bar_align, 0, 0);
         lv_obj_set_style_bg_color(bar, lv_color_hex(0x202020), LV_PART_MAIN);
         lv_obj_set_style_bg_opa(bar, 255, LV_PART_MAIN);
         lv_obj_set_style_radius(bar, 1, LV_PART_MAIN);
@@ -173,21 +179,21 @@ int zmk_widget_battery_bar_init(struct zmk_widget_battery_bar *widget, lv_obj_t 
         lv_obj_set_style_text_font(num, &FoundryGridnikMedium_20, 0);
         lv_obj_set_style_text_color(num, lv_color_white(), 0);
         lv_obj_set_style_opa(num, 255, 0);
-        lv_obj_align(num, LV_ALIGN_CENTER, 0, 0);
+        lv_obj_align(num, num_align, 0, 0);
         lv_label_set_text(num, "N/A");
 
         lv_obj_set_style_opa(num, 0, 0);
 
         lv_obj_t *nc_bar = lv_obj_create(info_container);
         lv_obj_set_size(nc_bar, lv_pct(100), 4);
-        lv_obj_align(nc_bar, LV_ALIGN_BOTTOM_MID, 0, 0);
+        lv_obj_align(nc_bar, bar_align, 0, 0);
         lv_obj_set_style_bg_color(nc_bar, lv_color_hex(0x9e2121), LV_PART_MAIN);
         lv_obj_set_style_radius(nc_bar, 1, LV_PART_MAIN);
         lv_obj_set_style_bg_opa(nc_bar, 255, 0);
 
         lv_obj_t *nc_num = lv_label_create(info_container);
         lv_obj_set_style_text_color(nc_num, lv_color_hex(0xe63030), 0);
-        lv_obj_align(nc_num, LV_ALIGN_CENTER, 0, 0);
+        lv_obj_align(nc_num, num_align, 0, 0);
         lv_label_set_text(nc_num, LV_SYMBOL_CLOSE);
         lv_obj_set_style_opa(nc_num, 255, 0);
     }
