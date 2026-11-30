@@ -12,6 +12,9 @@
 #include <zephyr/logging/log.h>
 LOG_MODULE_DECLARE(zmk, CONFIG_ZMK_LOG_LEVEL);
 
+// From central_status_changed_observer.c.
+bool psptr_peripheral_slot_connected(int index);
+
 static sys_slist_t widgets = SYS_SLIST_STATIC_INIT(&widgets);
 
 bool initialized = false;
@@ -28,7 +31,7 @@ struct connection_update_state {
 };
 
 static void set_battery_bar_value(lv_obj_t *widget, struct battery_update_state state) {
-    if (initialized) {
+    if (initialized && state.source < ZMK_SPLIT_BLE_PERIPHERAL_COUNT) {
         lv_obj_t *info_container = lv_obj_get_child(widget, state.source);
         lv_obj_t *bar = lv_obj_get_child(info_container, 0);
         lv_obj_t *num = lv_obj_get_child(info_container, 1);
@@ -51,7 +54,7 @@ static void set_battery_bar_value(lv_obj_t *widget, struct battery_update_state 
 }
 
 static void set_battery_bar_connected(lv_obj_t *widget, struct connection_update_state state) {
-    if (initialized) {
+    if (initialized && state.source < ZMK_SPLIT_BLE_PERIPHERAL_COUNT) {
         lv_obj_t *info_container = lv_obj_get_child(widget, state.source);
         lv_obj_t *bar = lv_obj_get_child(info_container, 0);
         lv_obj_t *num = lv_obj_get_child(info_container, 1);
@@ -86,6 +89,10 @@ void battery_bar_battery_update_cb(struct battery_update_state state) {
 }
 
 static struct battery_update_state battery_bar_get_battery_state(const zmk_event_t *eh) {
+    // The listener's init calls this with NULL: no event, no slot.
+    if (eh == NULL) {
+        return (struct battery_update_state){.source = UINT8_MAX};
+    }
     const struct zmk_peripheral_battery_state_changed *bat_ev =
         as_zmk_peripheral_battery_state_changed(eh);
 
@@ -108,6 +115,9 @@ void battery_bar_connection_update_cb(struct connection_update_state state) {
 }
 
 static struct connection_update_state battery_bar_get_connection_state(const zmk_event_t *eh) {
+    if (eh == NULL) {
+        return (struct connection_update_state){.source = UINT8_MAX};
+    }
     const struct zmk_split_central_status_changed *conn_ev =
         as_zmk_split_central_status_changed(eh);
 
@@ -191,6 +201,14 @@ int zmk_widget_battery_bar_init(struct zmk_widget_battery_bar *widget, lv_obj_t 
         lv_obj_align(nc_num, num_align, 0, 0);
         lv_label_set_text(nc_num, LV_SYMBOL_CLOSE);
         lv_obj_set_style_opa(nc_num, 255, 0);
+
+        // Events raised before the display started were dropped: start from
+        // the current link state, not from "disconnected".
+        if (psptr_peripheral_slot_connected(i)) {
+            lv_obj_set_style_opa(nc_bar, 0, 0);
+            lv_obj_set_style_opa(nc_num, 0, 0);
+            lv_obj_set_style_opa(num, 255, 0);
+        }
     }
 
     sys_slist_append(&widgets, &widget->node);

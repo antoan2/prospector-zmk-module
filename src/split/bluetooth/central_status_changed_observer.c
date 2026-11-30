@@ -125,8 +125,10 @@ static void split_central_process_connection(struct bt_conn *conn) {
     LOG_DBG("New connection params: Interval: %d, Latency: %d, PHY: %d", info.le.interval,
             info.le.latency, info.le.phy->rx_phy);
 
+    // Our own slot table: same index as ZMK's (both come from
+    // zmk_ble_put_peripheral_addr), and still valid on disconnect.
     raise_zmk_split_central_status_changed((struct zmk_split_central_status_changed){
-        .slot = peripheral_slot_index_for_conn(conn),
+        .slot = psptr_peripheral_slot_index_for_conn(conn),
         .connected = true,
     });
 }
@@ -169,8 +171,15 @@ static void split_central_disconnected(struct bt_conn *conn, uint8_t reason) {
 
     LOG_DBG("Disconnected: %s (reason %d)", addr_str, reason);
 
+    // ZMK's own disconnect callback may run first and clear its slot, so
+    // peripheral_slot_index_for_conn() would return -EINVAL here.
+    int idx = psptr_peripheral_slot_index_for_conn(conn);
+    if (idx < 0) {
+        return;
+    }
+
     raise_zmk_split_central_status_changed((struct zmk_split_central_status_changed){
-        .slot = peripheral_slot_index_for_conn(conn),
+        .slot = idx,
         .connected = false,
     });
 
@@ -181,6 +190,11 @@ static void split_central_disconnected(struct bt_conn *conn, uint8_t reason) {
     if (err < 0) {
         return;
     }
+}
+
+bool psptr_peripheral_slot_connected(int index) {
+    return index >= 0 && index < ZMK_SPLIT_BLE_PERIPHERAL_COUNT &&
+           peripherals[index].state == PERIPHERAL_SLOT_STATE_CONNECTED;
 }
 
 static struct bt_conn_cb conn_callbacks = {
