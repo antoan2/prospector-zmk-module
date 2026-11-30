@@ -13,6 +13,9 @@ LOG_MODULE_DECLARE(zmk, CONFIG_ZMK_LOG_LEVEL);
 
 #include <zephyr/bluetooth/conn.h>
 
+// From zmk/app/src/split/bluetooth/central.c (not in a public header).
+int peripheral_slot_index_for_conn(struct bt_conn *conn);
+
 static sys_slist_t widgets = SYS_SLIST_STATIC_INIT(&widgets);
 
 bool initialized = false;
@@ -75,9 +78,10 @@ static void mark_peripheral_link(struct bt_conn *conn, void *data) {
         info.state != BT_CONN_STATE_CONNECTED) {
         return;
     }
-    // Peripherals keep the slot stored at their first pairing; ZMK stores the
-    // address before connecting, so this only looks it up.
-    int slot = zmk_ble_put_peripheral_addr(bt_conn_get_dst(conn));
+    // Read-only lookup in ZMK's split central slots (the same index as the
+    // battery events). zmk_ble_put_peripheral_addr() would write a new address
+    // to flash when it does not know the peer.
+    int slot = peripheral_slot_index_for_conn(conn);
     if (slot >= 0 && slot < ZMK_SPLIT_BLE_PERIPHERAL_COUNT) {
         ((bool *)data)[slot] = true;
     }
