@@ -4,6 +4,7 @@
 #include <zmk/battery.h>
 #include <zmk/ble.h>
 #include <zmk/events/battery_state_changed.h>
+#include <zmk/events/split_central_status_changed.h>
 #include <zmk/event_manager.h>
 
 #include <fonts.h>
@@ -11,7 +12,8 @@
 #include <zephyr/logging/log.h>
 LOG_MODULE_DECLARE(zmk, CONFIG_ZMK_LOG_LEVEL);
 
-#include <zephyr/bluetooth/conn.h>
+// From central_status_changed_observer.c.
+bool psptr_peripheral_slot_connected(int index);
 
 static sys_slist_t widgets = SYS_SLIST_STATIC_INIT(&widgets);
 
@@ -21,6 +23,11 @@ bool initialized = false;
 struct battery_update_state {
     uint8_t source;
     uint8_t level;
+};
+
+struct connection_update_state {
+    uint8_t source;
+    bool connected;
 };
 
 static void set_battery_bar_value(lv_obj_t *widget, struct battery_update_state state) {
@@ -46,56 +53,27 @@ static void set_battery_bar_value(lv_obj_t *widget, struct battery_update_state 
     }
 }
 
-// Link state per slot as shown on screen: -1 unknown, 0 down, 1 up.
-static int8_t shown_link[ZMK_SPLIT_BLE_PERIPHERAL_COUNT];
+static void set_battery_bar_connected(lv_obj_t *widget, struct connection_update_state state) {
+    if (initialized && state.source < ZMK_SPLIT_BLE_PERIPHERAL_COUNT) {
+        lv_obj_t *info_container = lv_obj_get_child(widget, state.source);
+        lv_obj_t *bar = lv_obj_get_child(info_container, 0);
+        lv_obj_t *num = lv_obj_get_child(info_container, 1);
+        lv_obj_t *nc_bar = lv_obj_get_child(info_container, 2);
+        lv_obj_t *nc_num = lv_obj_get_child(info_container, 3);
 
-static void show_link(lv_obj_t *widget, int slot, bool connected, bool animate) {
-    lv_obj_t *info_container = lv_obj_get_child(widget, slot);
-    lv_obj_t *on[] = {lv_obj_get_child(info_container, 0), lv_obj_get_child(info_container, 1)};
-    lv_obj_t *off[] = {lv_obj_get_child(info_container, 2), lv_obj_get_child(info_container, 3)};
-    lv_obj_t **hide = connected ? off : on;
-    lv_obj_t **show = connected ? on : off;
+        LOG_DBG("Peripheral %d %s", state.source,
+                state.connected ? "connected" : "disconnected");
 
-    LOG_DBG("Peripheral %d %s", slot, connected ? "connected" : "disconnected");
-
-    for (int k = 0; k < 2; k++) {
-        if (animate) {
-            lv_obj_fade_out(hide[k], 150, 0);
-            lv_obj_fade_in(show[k], 150, 250);
+        if (state.connected) {
+            lv_obj_fade_out(nc_bar, 150, 0);
+            lv_obj_fade_out(nc_num, 150, 0);
+            lv_obj_fade_in(bar, 150, 250);
+            lv_obj_fade_in(num, 150, 250);
         } else {
-            lv_obj_set_style_opa(hide[k], 0, 0);
-            lv_obj_set_style_opa(show[k], 255, 0);
-        }
-    }
-}
-
-static void mark_peripheral_link(struct bt_conn *conn, void *data) {
-    struct bt_conn_info info;
-    if (bt_conn_get_info(conn, &info) || info.role != BT_CONN_ROLE_CENTRAL ||
-        info.state != BT_CONN_STATE_CONNECTED) {
-        return;
-    }
-    // Peripherals keep the slot stored at their first pairing; ZMK stores the
-    // address before connecting, so this only looks it up.
-    int slot = zmk_ble_put_peripheral_addr(bt_conn_get_dst(conn));
-    if (slot >= 0 && slot < ZMK_SPLIT_BLE_PERIPHERAL_COUNT) {
-        ((bool *)data)[slot] = true;
-    }
-}
-
-// Poll the real BLE links once a second instead of relying on connection
-// events: the upstream observer missed links made before the display started
-// and disconnects where ZMK had already released its slot.
-static void poll_links(lv_timer_t *timer) {
-    lv_obj_t *widget = timer->user_data;
-    bool up[ZMK_SPLIT_BLE_PERIPHERAL_COUNT] = {false};
-
-    bt_conn_foreach(BT_CONN_TYPE_LE, mark_peripheral_link, up);
-
-    for (int i = 0; i < ZMK_SPLIT_BLE_PERIPHERAL_COUNT; i++) {
-        if (shown_link[i] != (int8_t)up[i]) {
-            show_link(widget, i, up[i], shown_link[i] >= 0);
-            shown_link[i] = up[i];
+            lv_obj_fade_out(bar, 150, 0);
+            lv_obj_fade_out(num, 150, 0);
+            lv_obj_fade_in(nc_bar, 150, 250);
+            lv_obj_fade_in(nc_num, 150, 250);
         }
     }
 }
@@ -126,11 +104,39 @@ static struct battery_update_state battery_bar_get_battery_state(const zmk_event
     };
 }
 
+// Connection event handling
+void battery_bar_connection_update_cb(struct connection_update_state state) {
+    LOG_DBG("Connection update: source=%d, connected=%s", state.source, state.connected ? "true" : "false");
+
+    struct zmk_widget_battery_bar *widget;
+    SYS_SLIST_FOR_EACH_CONTAINER(&widgets, widget, node) {
+        set_battery_bar_connected(widget->obj, state);
+    }
+}
+
+static struct connection_update_state battery_bar_get_connection_state(const zmk_event_t *eh) {
+    if (eh == NULL) {
+        return (struct connection_update_state){.source = UINT8_MAX};
+    }
+    const struct zmk_split_central_status_changed *conn_ev =
+        as_zmk_split_central_status_changed(eh);
+
+    LOG_DBG("Received connection event: slot=%d, connected=%s", conn_ev->slot, conn_ev->connected ? "true" : "false");
+
+    return (struct connection_update_state){
+        .source = conn_ev->slot,
+        .connected = conn_ev->connected,
+    };
+}
+
 // Separate widget listeners for each event type
 ZMK_DISPLAY_WIDGET_LISTENER(widget_battery_bar_battery, struct battery_update_state,
                             battery_bar_battery_update_cb, battery_bar_get_battery_state);
 ZMK_SUBSCRIPTION(widget_battery_bar_battery, zmk_peripheral_battery_state_changed);
 
+ZMK_DISPLAY_WIDGET_LISTENER(widget_battery_bar_connection, struct connection_update_state,
+                            battery_bar_connection_update_cb, battery_bar_get_connection_state);
+ZMK_SUBSCRIPTION(widget_battery_bar_connection, zmk_split_central_status_changed);
 
 int zmk_widget_battery_bar_init(struct zmk_widget_battery_bar *widget, lv_obj_t *parent) {
     widget->obj = lv_obj_create(parent);
@@ -196,13 +202,19 @@ int zmk_widget_battery_bar_init(struct zmk_widget_battery_bar *widget, lv_obj_t 
         lv_label_set_text(nc_num, LV_SYMBOL_CLOSE);
         lv_obj_set_style_opa(nc_num, 255, 0);
 
-        shown_link[i] = -1;
+        // Events raised before the display started were dropped: start from
+        // the current link state, not from "disconnected".
+        if (psptr_peripheral_slot_connected(i)) {
+            lv_obj_set_style_opa(nc_bar, 0, 0);
+            lv_obj_set_style_opa(nc_num, 0, 0);
+            lv_obj_set_style_opa(num, 255, 0);
+        }
     }
 
     sys_slist_append(&widgets, &widget->node);
 
     widget_battery_bar_battery_init();
-    poll_links(lv_timer_create(poll_links, 1000, widget->obj));
+    widget_battery_bar_connection_init();
     initialized = true;
 
     return 0;
