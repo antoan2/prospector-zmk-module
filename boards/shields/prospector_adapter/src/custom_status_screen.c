@@ -6,7 +6,7 @@
 #include "widgets/layer_roller.h"
 #include "widgets/battery_bar.h"
 #include "widgets/caps_word_indicator.h"
-#include "widgets/num_lock_indicator.h"
+#include "widgets/ptt_indicator.h"
 #include "widgets/fireworks.h"
 
 #include <fonts.h>
@@ -20,9 +20,7 @@ LOG_MODULE_DECLARE(zmk, CONFIG_ZMK_LOG_LEVEL);
 static struct zmk_widget_layer_roller layer_roller_widget;
 static struct zmk_widget_battery_bar battery_bar_widget;
 static struct zmk_widget_caps_word_indicator caps_word_indicator_widget;
-#if IS_ENABLED(CONFIG_ZMK_HID_INDICATORS)
-static struct zmk_widget_num_lock_indicator num_lock_indicator_widget;
-#endif
+static struct zmk_widget_ptt_indicator ptt_indicator_widget;
 #if IS_ENABLED(CONFIG_PROSPECTOR_FIREWORKS)
 static struct zmk_widget_fireworks fireworks_widget;
 #endif
@@ -38,12 +36,10 @@ lv_obj_t *zmk_display_status_screen() {
     lv_obj_align(zmk_widget_caps_word_indicator_obj(&caps_word_indicator_widget), LV_ALIGN_RIGHT_MID, -10, 10);
 #endif
 
-#if IS_ENABLED(CONFIG_ZMK_HID_INDICATORS)
-    // Above the caps word indicator, centered on it. Both stay right of the
-    // layer roller (224 px wide), so a long layer name never runs under them.
-    zmk_widget_num_lock_indicator_init(&num_lock_indicator_widget, screen);
-    lv_obj_align(zmk_widget_num_lock_indicator_obj(&num_lock_indicator_widget), LV_ALIGN_RIGHT_MID, -22, -22);
-#endif
+    // Push-to-talk square above the caps indicator, right of the layer roller
+    // (224 px wide), so a long layer name never runs under it.
+    zmk_widget_ptt_indicator_init(&ptt_indicator_widget, screen);
+    lv_obj_align(zmk_widget_ptt_indicator_obj(&ptt_indicator_widget), LV_ALIGN_RIGHT_MID, -16, -18);
 
     zmk_widget_battery_bar_init(&battery_bar_widget, screen);
     // lv_obj_set_width(zmk_widget_battery_bar_obj(&battery_bar_widget), lv_pct(100));
