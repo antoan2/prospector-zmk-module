@@ -3,6 +3,10 @@
 #include <zmk/display.h>
 #include <zmk/events/caps_word_state_changed.h>
 #include <zmk/event_manager.h>
+#if IS_ENABLED(CONFIG_ZMK_HID_INDICATORS)
+#include <zmk/events/hid_indicators_changed.h>
+#include <zmk/hid_indicators.h>
+#endif
 
 #include <fonts.h>
 #include <sf_symbols.h>
@@ -31,18 +35,30 @@ static void caps_word_indicator_update_cb(struct caps_word_indicator_state state
     }
 }
 
+// Lit while Caps Word is on or the host reports Caps Lock (HID LED bit 1).
+static bool caps_word_active;
+
 static struct caps_word_indicator_state caps_word_indicator_get_state(const zmk_event_t *eh) {
     const struct zmk_caps_word_state_changed *ev =
-        as_zmk_caps_word_state_changed(eh);
-    LOG_INF("DISP | Caps Word State Changed: %d", ev->active);
+        eh != NULL ? as_zmk_caps_word_state_changed(eh) : NULL;
+    if (ev != NULL) {
+        caps_word_active = ev->active;
+    }
+    bool caps_lock = false;
+#if IS_ENABLED(CONFIG_ZMK_HID_INDICATORS)
+    caps_lock = (zmk_hid_indicators_get_current_profile() & BIT(1)) != 0;
+#endif
     return (struct caps_word_indicator_state){
-        .active = ev->active,
+        .active = caps_word_active || caps_lock,
     };
 }
 
 ZMK_DISPLAY_WIDGET_LISTENER(widget_caps_word_indicator, struct caps_word_indicator_state,
                             caps_word_indicator_update_cb, caps_word_indicator_get_state)
 ZMK_SUBSCRIPTION(widget_caps_word_indicator, zmk_caps_word_state_changed);
+#if IS_ENABLED(CONFIG_ZMK_HID_INDICATORS)
+ZMK_SUBSCRIPTION(widget_caps_word_indicator, zmk_hid_indicators_changed);
+#endif
 
 int zmk_widget_caps_word_indicator_init(struct zmk_widget_caps_word_indicator *widget,
                                         lv_obj_t *parent) {
@@ -50,7 +66,7 @@ int zmk_widget_caps_word_indicator_init(struct zmk_widget_caps_word_indicator *w
 
     // LV_FONT_DECLARE(SF_Compact_Text_Bold_32);
 
-    lv_label_set_text(widget->obj, SF_SYMBOL_CHARACTER_CURSOR_IBEAM);
+    lv_label_set_text(widget->obj, SF_SYMBOL_CAPS_LOCK);
     lv_obj_set_style_text_color(widget->obj, lv_color_hex(0x030303), LV_PART_MAIN);
     lv_obj_set_style_text_font(widget->obj, &SF_Compact_Text_Bold_32, LV_PART_MAIN);
     lv_obj_set_style_text_align(widget->obj, LV_TEXT_ALIGN_CENTER, LV_PART_MAIN);
