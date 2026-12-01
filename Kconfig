@@ -15,3 +15,27 @@ config PROSPECTOR_FIXED_BRIGHTNESS
     default 50
     range 1 100
     depends on !PROSPECTOR_USE_AMBIENT_LIGHT_SENSOR
+
+config PROSPECTOR_FIREWORKS
+    bool "Show a burst of particles in the top-right corner for every key press"
+    default n
+    help
+      Draws plain squares from one LVGL object: no fade, no opacity, no
+      allocation after init. The animation runs on the display work queue,
+      only while a burst is alive.
+
+if PROSPECTOR_FIREWORKS
+
+config PROSPECTOR_FIREWORKS_PARTICLES
+    int "Particles per burst"
+    default 8
+    range 3 16
+
+config PROSPECTOR_FIREWORKS_MAX_BURSTS
+    int "Bursts shown at the same time"
+    default 6
+    range 1 12
+    help
+      A key press beyond this count replaces the oldest burst.
+
+endif
