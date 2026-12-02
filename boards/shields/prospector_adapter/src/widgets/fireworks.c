@@ -8,7 +8,9 @@
 #include <zmk/events/position_state_changed.h>
 #include <zmk/event_manager.h>
 
-// A burst of small squares for every key press.
+// A burst of small sparkles for every key press: each particle is a 3 px
+// cross with a brighter centre pixel, and flickers at random from frame to
+// frame (twinkle).
 //
 // Memory: one LVGL object and one LVGL timer, both created at init. Nothing is
 // allocated afterwards. The particles are not objects: the draw callback
@@ -31,7 +33,7 @@
 #define FW_DURATION_MS 500 // life of a burst
 #define FW_RADIUS 20       // farthest reach of a particle, in pixels
 #define FW_DROP 6          // fall at the end of life, in pixels
-#define FW_SIZE 3          // side of a particle at birth, in pixels
+#define FW_SIZE 3          // side of a particle (a cross), in pixels
 #define FW_MARGIN (FW_RADIUS + FW_SIZE)
 #define FW_QUEUE_LEN 8
 
@@ -151,19 +153,42 @@ static void draw_burst(lv_draw_ctx_t *draw_ctx, const lv_area_t *coords, const s
     int t = (age * 256) / FW_DURATION_MS; // 0..255
     int ease = 256 - (((256 - t) * (256 - t)) >> 8); // fast start, slow end
     int drop = (FW_DROP * t * t) >> 16;
-    int size = t < 128 ? FW_SIZE : (t < 208 ? FW_SIZE - 1 : FW_SIZE - 2);
+    uint32_t color = b->source < ARRAY_SIZE(source_colors) ? source_colors[b->source] : 0xffffff;
+    lv_color_t arm = lv_color_hex(color);
+    lv_color_t core = lv_color_mix(lv_color_white(), arm, 110); // brighter centre
+    unsigned int frame = age / FW_PERIOD_MS;
 
-    dsc.bg_color = lv_color_hex(b->source < ARRAY_SIZE(source_colors) ? source_colors[b->source]
-                                                                      : 0xffffff);
     for (int i = 0; i < FW_PARTICLES; i++) {
         unsigned int angle = b->seed + (i * 32) / FW_PARTICLES;
         // Each particle reaches 75 % to 100 % of the radius.
         int reach = 192 + (((b->seed >> 5) + i * 37) & 63);
         int dist = (FW_RADIUS * reach * ease) >> 16;
-        a.x1 = ox + (dist * cos32(angle)) / 128;
-        a.y1 = oy + (dist * cos32(angle + 24)) / 128 + drop; // cos(a - 90 deg) = sin(a)
-        a.x2 = a.x1 + size - 1;
-        a.y2 = a.y1 + size - 1;
+        lv_coord_t cx = ox + (dist * cos32(angle)) / 128 + 1;
+        lv_coord_t cy = oy + (dist * cos32(angle + 24)) / 128 + drop + 1; // cos(a - 90 deg) = sin(a)
+
+        // Twinkle: a hash of (burst, particle, frame) picks the look of this
+        // frame. Arms drop out more often, and the whole particle sometimes
+        // blinks off, as the burst ages.
+        uint32_t h = (b->seed ^ (i * 0x9E37u) ^ (frame * 0x85EBu)) * 0x2C1B3C6Du;
+        h ^= h >> 15;
+        unsigned int roll = h & 255;
+        if (t > 96 && roll < (unsigned int)(t - 96) / 3) {
+            continue; // off this frame
+        }
+        if (roll >= 32 + t / 2) {
+            dsc.bg_color = arm; // full cross: horizontal then vertical bar
+            a.x1 = cx - 1;
+            a.x2 = cx + 1;
+            a.y1 = a.y2 = cy;
+            lv_draw_rect(draw_ctx, &dsc, &a);
+            a.x1 = a.x2 = cx;
+            a.y1 = cy - 1;
+            a.y2 = cy + 1;
+            lv_draw_rect(draw_ctx, &dsc, &a);
+        }
+        dsc.bg_color = core;
+        a.x1 = a.x2 = cx;
+        a.y1 = a.y2 = cy;
         lv_draw_rect(draw_ctx, &dsc, &a);
     }
 

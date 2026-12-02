@@ -42,16 +42,11 @@ lv_obj_t *zmk_display_status_screen() {
     lv_obj_align(zmk_widget_caps_word_indicator_obj(&caps_word_indicator_widget), LV_ALIGN_RIGHT_MID, -10, 10);
 #endif
 
-    // Push-to-talk square above the caps indicator, right of the layer roller
-    // (224 px wide), so a long layer name never runs under it.
-    zmk_widget_ptt_indicator_init(&ptt_indicator_widget, screen);
-    lv_obj_align(zmk_widget_ptt_indicator_obj(&ptt_indicator_widget), LV_ALIGN_RIGHT_MID, -16, -18);
-
 #if CONFIG_PROSPECTOR_NUM_INDICATOR_LAYER >= 0
-    // Num square on the same row, left of the push-to-talk square, still right
-    // of the layer roller (ends at x = 224).
+    // "123" above the caps indicator, right of the layer roller (ends at
+    // x = 224) and 6 px or more below the fireworks area.
     zmk_widget_num_indicator_init(&num_indicator_widget, screen);
-    lv_obj_align(zmk_widget_num_indicator_obj(&num_indicator_widget), LV_ALIGN_RIGHT_MID, -36, -18);
+    lv_obj_align(zmk_widget_num_indicator_obj(&num_indicator_widget), LV_ALIGN_RIGHT_MID, -10, -24);
 #endif
 
     zmk_widget_battery_bar_init(&battery_bar_widget, screen);
@@ -70,6 +65,9 @@ lv_obj_t *zmk_display_status_screen() {
         lv_obj_align(zmk_widget_fireworks_obj(&fireworks_widget), LV_ALIGN_TOP_RIGHT, 0, 0);
     }
 #endif
+
+    // Push-to-talk frame last, so it draws above every other widget.
+    zmk_widget_ptt_indicator_init(&ptt_indicator_widget, screen);
 
     return screen;
 }

@@ -22,7 +22,7 @@ struct caps_word_indicator_state {
 
 static void caps_word_indicator_set_active(lv_obj_t *label, struct caps_word_indicator_state state) {
     if (state.active) {
-        lv_obj_set_style_text_color(label, lv_color_hex(0x00ffe5), LV_PART_MAIN);
+        lv_obj_set_style_text_color(label, lv_color_hex(0x2080ff), LV_PART_MAIN);
     } else {
         lv_obj_set_style_text_color(label, lv_color_hex(0x202020), LV_PART_MAIN);
     }
