@@ -8,6 +8,7 @@
 #include <zmk/event_manager.h>
 
 #include <fonts.h>
+#include <source_colors.h>
 
 #include <zephyr/logging/log.h>
 LOG_MODULE_DECLARE(zmk, CONFIG_ZMK_LOG_LEVEL);
@@ -45,10 +46,17 @@ static void set_battery_bar_value(lv_obj_t *widget, struct battery_update_state 
             lv_obj_set_style_bg_color(bar, lv_color_hex(0x6E4E07), LV_PART_MAIN);
             lv_obj_set_style_text_color(num, lv_color_hex(0xFFB802), 0);
         } else {
-            lv_obj_set_style_bg_color(bar, lv_color_hex(0x909090), LV_PART_INDICATOR);
-            lv_obj_set_style_bg_grad_color(bar, lv_color_hex(0xf0f0f0), LV_PART_INDICATOR);
+            // Same colour as this peripheral's fireworks; the gradient starts
+            // from a darker shade of it.
+            lv_color_t color = lv_color_white();
+            if (state.source < ARRAY_SIZE(psptr_source_colors)) {
+                color = lv_color_hex(psptr_source_colors[state.source]);
+            }
+            lv_obj_set_style_bg_color(bar, lv_color_mix(color, lv_color_black(), 140),
+                                      LV_PART_INDICATOR);
+            lv_obj_set_style_bg_grad_color(bar, color, LV_PART_INDICATOR);
             lv_obj_set_style_bg_color(bar, lv_color_hex(0x202020), LV_PART_MAIN);
-            lv_obj_set_style_text_color(num, lv_color_hex(0xFFFFFF), 0);
+            lv_obj_set_style_text_color(num, color, 0);
         }
     }
 }

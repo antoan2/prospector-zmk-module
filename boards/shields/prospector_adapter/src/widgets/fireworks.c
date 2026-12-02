@@ -8,6 +8,8 @@
 #include <zmk/events/position_state_changed.h>
 #include <zmk/event_manager.h>
 
+#include <source_colors.h>
+
 // A burst of small sparkles for every key press: each particle is a 3 px
 // cross with a brighter centre pixel, and flickers at random from frame to
 // frame (twinkle).
@@ -62,9 +64,6 @@ static struct k_spinlock queue_lock;
 static uint8_t queue[FW_QUEUE_LEN];
 static uint8_t queue_count;
 static bool ready;
-
-// Peripheral order: left half, right half, left pedals, right pedals.
-static const uint32_t source_colors[] = {0x00ffe5, 0xff4fd8, 0xffd21f, 0x7dff4f};
 
 // cos(2 * pi * k / 32) * 127, first quarter.
 static const int8_t cos_q[] = {127, 125, 117, 106, 90, 71, 49, 25, 0};
@@ -123,7 +122,7 @@ static void spawn_burst(uint8_t source, uint32_t now) {
     lv_coord_t free_h = FW_HEIGHT - 2 * FW_MARGIN - FW_DROP;
     lv_coord_t x = r % free_w;
     lv_coord_t y = (r >> 8) % free_h;
-    if (source < ARRAY_SIZE(source_colors)) {
+    if (source < ARRAY_SIZE(psptr_source_colors)) {
         x = (source % 2) * (free_w / 2) + x / 2;
         y = (source / 2) * (free_h / 2) + y / 2;
     }
@@ -153,7 +152,8 @@ static void draw_burst(lv_draw_ctx_t *draw_ctx, const lv_area_t *coords, const s
     int t = (age * 256) / FW_DURATION_MS; // 0..255
     int ease = 256 - (((256 - t) * (256 - t)) >> 8); // fast start, slow end
     int drop = (FW_DROP * t * t) >> 16;
-    uint32_t color = b->source < ARRAY_SIZE(source_colors) ? source_colors[b->source] : 0xffffff;
+    uint32_t color =
+        b->source < ARRAY_SIZE(psptr_source_colors) ? psptr_source_colors[b->source] : 0xffffff;
     lv_color_t arm = lv_color_hex(color);
     lv_color_t core = lv_color_mix(lv_color_white(), arm, 110); // brighter centre
     unsigned int frame = age / FW_PERIOD_MS;
