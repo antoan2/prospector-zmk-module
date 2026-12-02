@@ -39,3 +39,7 @@ config PROSPECTOR_FIREWORKS_MAX_BURSTS
       A key press beyond this count replaces the oldest burst.
 
 endif
+
+config PROSPECTOR_NUM_INDICATOR_LAYER
+    int "Layer index lit by the num indicator square (-1 = no square)"
+    default -1

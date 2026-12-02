@@ -7,6 +7,9 @@
 #include "widgets/battery_bar.h"
 #include "widgets/caps_word_indicator.h"
 #include "widgets/ptt_indicator.h"
+#if CONFIG_PROSPECTOR_NUM_INDICATOR_LAYER >= 0
+#include "widgets/num_indicator.h"
+#endif
 #include "widgets/fireworks.h"
 
 #include <fonts.h>
@@ -21,6 +24,9 @@ static struct zmk_widget_layer_roller layer_roller_widget;
 static struct zmk_widget_battery_bar battery_bar_widget;
 static struct zmk_widget_caps_word_indicator caps_word_indicator_widget;
 static struct zmk_widget_ptt_indicator ptt_indicator_widget;
+#if CONFIG_PROSPECTOR_NUM_INDICATOR_LAYER >= 0
+static struct zmk_widget_num_indicator num_indicator_widget;
+#endif
 #if IS_ENABLED(CONFIG_PROSPECTOR_FIREWORKS)
 static struct zmk_widget_fireworks fireworks_widget;
 #endif
@@ -40,6 +46,13 @@ lv_obj_t *zmk_display_status_screen() {
     // (224 px wide), so a long layer name never runs under it.
     zmk_widget_ptt_indicator_init(&ptt_indicator_widget, screen);
     lv_obj_align(zmk_widget_ptt_indicator_obj(&ptt_indicator_widget), LV_ALIGN_RIGHT_MID, -16, -18);
+
+#if CONFIG_PROSPECTOR_NUM_INDICATOR_LAYER >= 0
+    // Num square on the same row, left of the push-to-talk square, still right
+    // of the layer roller (ends at x = 224).
+    zmk_widget_num_indicator_init(&num_indicator_widget, screen);
+    lv_obj_align(zmk_widget_num_indicator_obj(&num_indicator_widget), LV_ALIGN_RIGHT_MID, -36, -18);
+#endif
 
     zmk_widget_battery_bar_init(&battery_bar_widget, screen);
     // lv_obj_set_width(zmk_widget_battery_bar_obj(&battery_bar_widget), lv_pct(100));
